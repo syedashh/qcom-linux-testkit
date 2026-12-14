@@ -1,0 +1,22 @@
+metadata:
+  name: kill_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify docker kill stops a running test container"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "alpine:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/kill_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f kill_container.res
+      sh ./run.sh || true
+      grep -Eq '^kill_container (PASS|FAIL|SKIP)$' kill_container.res
+      cat kill_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" kill_container.res --strict --expected-testcase-id kill_container

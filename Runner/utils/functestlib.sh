@@ -13158,3 +13158,116 @@ kernel_log_has_pattern() {
     [ -r "${KERNEL_DMESG_SNAPSHOT:-}" ] || return 2
     grep -Eiq "$1" "$KERNEL_DMESG_SNAPSHOT"
 }
+
+# Docker-only operations built on the shared TestKit logging, result, and timeout APIs.
+docker_test_run() {
+    DOCKER_TEST_TIMEOUT="$1"
+    DOCKER_TEST_CMD_LOG="$2"
+    shift 2
+
+    if ! : > "$DOCKER_TEST_CMD_LOG"; then
+        DOCKER_TEST_CMD_STATUS=125
+        DOCKER_TEST_CMD_TIMED_OUT=0
+        log_fail "Could not create command log: $DOCKER_TEST_CMD_LOG"
+        return 0
+    fi
+
+    BOUNDED_TIMEOUT_EXPIRED=0
+    run_with_bounded_timeout "$DOCKER_TEST_TIMEOUT" docker "$@" > "$DOCKER_TEST_CMD_LOG" 2>&1
+    DOCKER_TEST_CMD_STATUS=$?
+    DOCKER_TEST_CMD_TIMED_OUT=${BOUNDED_TIMEOUT_EXPIRED:-0}
+
+    log_info "Docker output retained in $DOCKER_TEST_CMD_LOG"
+    log_file_with_label "docker" "$DOCKER_TEST_CMD_LOG"
+}
+
+docker_test_command() {
+    DOCKER_TEST_DESCRIPTION="$1"
+    DOCKER_TEST_TIMEOUT="$2"
+    DOCKER_TEST_CMD_LOG="$3"
+    shift 3
+
+    docker_test_run "$DOCKER_TEST_TIMEOUT" "$DOCKER_TEST_CMD_LOG" "$@"
+    if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ]; then
+        test_result_finish FAIL "$DOCKER_TEST_DESCRIPTION exceeded its ${DOCKER_TEST_TIMEOUT}-second deadline"
+    fi
+    if [ "$DOCKER_TEST_CMD_STATUS" -ne 0 ]; then
+        test_result_finish FAIL "$DOCKER_TEST_DESCRIPTION failed with exit status $DOCKER_TEST_CMD_STATUS"
+    fi
+}
+
+docker_test_ensure_image() {
+    DOCKER_TEST_IMAGE_REF="$1"
+    DOCKER_TEST_PULL_TIMEOUT="${2:-180}"
+
+    case "${DOCKER_TEST_ALLOW_PULL:-false}" in
+        1|true|TRUE|yes|YES)
+            DOCKER_TEST_PULL_ALLOWED=1
+            ;;
+        0|false|FALSE|no|NO|'')
+            DOCKER_TEST_PULL_ALLOWED=0
+            ;;
+        *)
+            test_result_finish FAIL "Invalid DOCKER_TEST_ALLOW_PULL value: ${DOCKER_TEST_ALLOW_PULL}; expected true or false"
+            ;;
+    esac
+
+    docker_test_run 30 "$SCRIPT_DIR/${TEST_ID}_image_inspect.log" image inspect "$DOCKER_TEST_IMAGE_REF"
+    if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ]; then
+        test_result_finish FAIL "Inspecting image $DOCKER_TEST_IMAGE_REF exceeded its 30-second deadline"
+    fi
+    if [ "$DOCKER_TEST_CMD_STATUS" -eq 0 ]; then
+        log_info "Required image is present: $DOCKER_TEST_IMAGE_REF"
+        return 0
+    fi
+    if [ "$DOCKER_TEST_PULL_ALLOWED" -ne 1 ]; then
+        test_result_finish FAIL "Required image is not loaded locally: $DOCKER_TEST_IMAGE_REF; image pulls are disabled"
+    fi
+
+    log_info "Image is not available locally; bounded pull explicitly enabled: $DOCKER_TEST_IMAGE_REF"
+    docker_test_command "Pulling image $DOCKER_TEST_IMAGE_REF" "$DOCKER_TEST_PULL_TIMEOUT" "$SCRIPT_DIR/${TEST_ID}_image_pull.log" pull "$DOCKER_TEST_IMAGE_REF"
+    docker_test_command "Verifying pulled image $DOCKER_TEST_IMAGE_REF" 30 "$SCRIPT_DIR/${TEST_ID}_image_verify.log" image inspect "$DOCKER_TEST_IMAGE_REF"
+}
+
+docker_test_cleanup_container() {
+    DOCKER_TEST_CLEANUP_NAME="$1"
+    DOCKER_TEST_CLEANUP_LOG="$SCRIPT_DIR/${TEST_ID}_cleanup_container.log"
+
+    [ -n "$DOCKER_TEST_CLEANUP_NAME" ] || return 0
+    docker_test_run 30 "$DOCKER_TEST_CLEANUP_LOG" rm -f "$DOCKER_TEST_CLEANUP_NAME"
+
+    if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ]; then
+        log_fail "Timed out while removing test container $DOCKER_TEST_CLEANUP_NAME"
+        return 1
+    fi
+    if [ "$DOCKER_TEST_CMD_STATUS" -eq 0 ]; then
+        log_info "Removed test container $DOCKER_TEST_CLEANUP_NAME"
+        return 0
+    fi
+    if grep -Eiq 'no such (container|object)' "$DOCKER_TEST_CLEANUP_LOG"; then
+        log_info "Test container is already absent: $DOCKER_TEST_CLEANUP_NAME"
+        return 0
+    fi
+
+    log_fail "Could not remove test container $DOCKER_TEST_CLEANUP_NAME"
+    return 1
+}
+
+docker_test_cleanup_image() {
+    DOCKER_TEST_CLEANUP_IMAGE="$1"
+    DOCKER_TEST_CLEANUP_LOG="$SCRIPT_DIR/${TEST_ID}_cleanup_image.log"
+
+    [ -n "$DOCKER_TEST_CLEANUP_IMAGE" ] || return 0
+    docker_test_run 30 "$DOCKER_TEST_CLEANUP_LOG" image rm "$DOCKER_TEST_CLEANUP_IMAGE"
+
+    if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ]; then
+        log_fail "Timed out while removing test image tag $DOCKER_TEST_CLEANUP_IMAGE"
+        return 1
+    fi
+    if [ "$DOCKER_TEST_CMD_STATUS" -eq 0 ] || grep -Eiq 'no such (image|object)' "$DOCKER_TEST_CLEANUP_LOG"; then
+        return 0
+    fi
+
+    log_fail "Could not remove test image tag $DOCKER_TEST_CLEANUP_IMAGE"
+    return 1
+}

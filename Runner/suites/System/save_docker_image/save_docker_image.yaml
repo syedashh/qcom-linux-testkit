@@ -1,0 +1,22 @@
+metadata:
+  name: save_docker_image
+  format: "Lava-Test Test Definition 1.0"
+  description: "Save and reload a local Docker image, then run a container"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "busybox:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/save_docker_image"
+      cd "$TEST_DIR" || exit 1
+      rm -f save_docker_image.res
+      sh ./run.sh || true
+      grep -Eq '^save_docker_image (PASS|FAIL|SKIP)$' save_docker_image.res
+      cat save_docker_image.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" save_docker_image.res --strict --expected-testcase-id save_docker_image

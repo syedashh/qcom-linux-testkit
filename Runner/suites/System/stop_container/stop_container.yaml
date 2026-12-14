@@ -1,0 +1,22 @@
+metadata:
+  name: stop_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify docker stop transitions a running container to exited"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "busybox:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/stop_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f stop_container.res
+      sh ./run.sh || true
+      grep -Eq '^stop_container (PASS|FAIL|SKIP)$' stop_container.res
+      cat stop_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" stop_container.res --strict --expected-testcase-id stop_container

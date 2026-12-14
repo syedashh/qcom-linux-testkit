@@ -1,0 +1,22 @@
+metadata:
+  name: load_tar_docker_image
+  format: "Lava-Test Test Definition 1.0"
+  description: "Load a provisioned Docker image archive and run its image"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_IMAGE_TAR: "/var/app/busybox.tar.gz"
+  DOCKER_IMAGE_NAME: "busybox:latest"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/load_tar_docker_image"
+      cd "$TEST_DIR" || exit 1
+      rm -f load_tar_docker_image.res
+      sh ./run.sh || true
+      grep -Eq '^load_tar_docker_image (PASS|FAIL|SKIP)$' load_tar_docker_image.res
+      cat load_tar_docker_image.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" load_tar_docker_image.res --strict --expected-testcase-id load_tar_docker_image
