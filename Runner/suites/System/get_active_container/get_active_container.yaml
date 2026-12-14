@@ -1,0 +1,22 @@
+metadata:
+  name: get_active_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify active, stopped, and auto-removed container listing"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "busybox:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/get_active_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f get_active_container.res
+      sh ./run.sh || true
+      grep -Eq '^get_active_container (PASS|FAIL|SKIP)$' get_active_container.res
+      cat get_active_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" get_active_container.res --strict --expected-testcase-id get_active_container

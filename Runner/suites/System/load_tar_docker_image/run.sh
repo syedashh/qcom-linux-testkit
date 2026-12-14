@@ -1,0 +1,45 @@
+#!/bin/sh
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: BSD-3-Clause
+
+SCRIPT_DIR="$(CDPATH='' cd "$(dirname "$0")" && pwd)" || exit 1
+. "$SCRIPT_DIR/../../../init_env"
+. "$TOOLS/functestlib.sh"
+TEST_ID=load_tar_docker_image
+test_result_init "$TEST_ID" "$SCRIPT_DIR/$TEST_ID.res" || exit 1
+runner_install_bounded_timeout_cleanup
+
+IMAGE_TAR="${DOCKER_IMAGE_TAR:-/var/app/busybox.tar.gz}"
+IMAGE_NAME="${DOCKER_IMAGE_NAME:-busybox:latest}"
+CONTAINER_NAME="qtest-load-tar-$$"
+CONTAINER_CLEANUP_NEEDED=0
+
+cleanup_test_owned() {
+    [ "$CONTAINER_CLEANUP_NEEDED" -eq 1 ] || return 0
+    docker_test_cleanup_container "$CONTAINER_NAME"
+}
+TEST_RESULT_CLEANUP=cleanup_test_owned
+
+if ! command -v docker >/dev/null 2>&1; then
+    test_result_finish FAIL "docker command is not installed on the DUT"
+fi
+if [ ! -f "$IMAGE_TAR" ] || [ ! -r "$IMAGE_TAR" ]; then
+    test_result_finish FAIL "Docker image archive is missing or unreadable: $IMAGE_TAR"
+fi
+
+log_info "Loading Docker image archive: $IMAGE_TAR"
+docker_test_command "docker load" 120 "$SCRIPT_DIR/load_tar_docker_image_load.log" load -i "$IMAGE_TAR"
+docker_test_command "Inspecting loaded image $IMAGE_NAME" 30 \
+    "$SCRIPT_DIR/load_tar_docker_image_inspect.log" image inspect "$IMAGE_NAME"
+
+CONTAINER_CLEANUP_NEEDED=1
+docker_test_command "Running container from loaded image" 60 \
+    "$SCRIPT_DIR/load_tar_docker_image_run.log" run --rm --name "$CONTAINER_NAME" "$IMAGE_NAME" \
+    sh -c 'echo LOAD_TAR_IMAGE_READY'
+
+if ! grep -Fxq "LOAD_TAR_IMAGE_READY" "$SCRIPT_DIR/load_tar_docker_image_run.log"; then
+    test_result_finish FAIL "Container from the loaded image did not print the expected marker"
+fi
+
+test_result_record PASS "Image archive loaded, inspected, and used to run a container"
+test_result_finish

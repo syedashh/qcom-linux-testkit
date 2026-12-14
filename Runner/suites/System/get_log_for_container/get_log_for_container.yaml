@@ -1,0 +1,22 @@
+metadata:
+  name: get_log_for_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify docker logs returns output from a test container"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "busybox:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/get_log_for_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f get_log_for_container.res
+      sh ./run.sh || true
+      grep -Eq '^get_log_for_container (PASS|FAIL|SKIP)$' get_log_for_container.res
+      cat get_log_for_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" get_log_for_container.res --strict --expected-testcase-id get_log_for_container

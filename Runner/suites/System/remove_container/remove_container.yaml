@@ -1,0 +1,22 @@
+metadata:
+  name: remove_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify docker rm removes a stopped test container"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "busybox:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/remove_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f remove_container.res
+      sh ./run.sh || true
+      grep -Eq '^remove_container (PASS|FAIL|SKIP)$' remove_container.res
+      cat remove_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" remove_container.res --strict --expected-testcase-id remove_container

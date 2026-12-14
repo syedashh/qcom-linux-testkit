@@ -1,0 +1,21 @@
+metadata:
+  name: check_docker_image
+  format: "Lava-Test Test Definition 1.0"
+  description: "Check that a requested image reference is present locally"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "alpine:latest"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/check_docker_image"
+      cd "$TEST_DIR" || exit 1
+      rm -f check_docker_image.res
+      sh ./run.sh || true
+      grep -Eq '^check_docker_image (PASS|FAIL|SKIP)$' check_docker_image.res
+      cat check_docker_image.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" check_docker_image.res --strict --expected-testcase-id check_docker_image

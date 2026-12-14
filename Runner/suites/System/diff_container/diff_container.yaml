@@ -1,0 +1,22 @@
+metadata:
+  name: diff_container
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify docker diff reports a file added to a test container"
+  maintainer:
+    - "Qualcomm Linux Testkit"
+
+params:
+  DOCKER_TEST_IMAGE: "alpine:latest"
+  DOCKER_TEST_ALLOW_PULL: "false"
+
+run:
+  steps:
+    - |
+      REPO_PATH=$PWD
+      TEST_DIR="$REPO_PATH/Runner/suites/System/diff_container"
+      cd "$TEST_DIR" || exit 1
+      rm -f diff_container.res
+      sh ./run.sh || true
+      grep -Eq '^diff_container (PASS|FAIL|SKIP)$' diff_container.res
+      cat diff_container.res
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" diff_container.res --strict --expected-testcase-id diff_container
