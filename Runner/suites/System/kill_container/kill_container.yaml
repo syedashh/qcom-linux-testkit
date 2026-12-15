@@ -7,6 +7,8 @@ metadata:
 
 params:
   DOCKER_TEST_IMAGE: "alpine:latest"
+  DOCKER_TEST_IMAGE_URL: ""
+  DOCKER_TEST_DOWNLOAD_TIMEOUT: "300"
   DOCKER_TEST_ALLOW_PULL: "false"
 
 run:

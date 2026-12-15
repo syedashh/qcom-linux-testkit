@@ -7,6 +7,8 @@ metadata:
 
 params:
   DOCKER_IMAGE_TAR: "/var/app/busybox.tar.gz"
+  DOCKER_IMAGE_URL: ""
+  DOCKER_IMAGE_DOWNLOAD_TIMEOUT: "300"
   DOCKER_IMAGE_NAME: "busybox:latest"
 
 run:
