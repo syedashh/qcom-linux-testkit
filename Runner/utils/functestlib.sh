@@ -18492,6 +18492,77 @@ docker_test_run() {
     log_file_with_label "docker" "$DOCKER_TEST_CMD_LOG"
 }
 
+# Download an opaque archive without extracting it. Docker image archives must
+# remain intact for `docker load`; extract_tar_from_url is for source assets.
+docker_test_download_archive() {
+    DOCKER_DOWNLOAD_URL="$1"
+    DOCKER_DOWNLOAD_DEST="$2"
+    DOCKER_DOWNLOAD_TIMEOUT="${3:-300}"
+    DOCKER_DOWNLOAD_LOG="$SCRIPT_DIR/${TEST_ID}_download.log"
+    DOCKER_DOWNLOAD_PART="${DOCKER_DOWNLOAD_DEST}.part.$$"
+    DOCKER_DOWNLOAD_URL_FILE="${DOCKER_DOWNLOAD_PART}.url"
+
+    case "$DOCKER_DOWNLOAD_URL" in
+        http://*|https://*) ;;
+        *) test_result_finish FAIL "Docker archive URL must use HTTP or HTTPS" ;;
+    esac
+    case "$DOCKER_DOWNLOAD_TIMEOUT" in
+        ''|*[!0-9]*|0*) test_result_finish FAIL "Invalid Docker archive download timeout: $DOCKER_DOWNLOAD_TIMEOUT" ;;
+    esac
+    [ "${#DOCKER_DOWNLOAD_TIMEOUT}" -le 9 ] ||
+        test_result_finish FAIL "Docker archive download timeout is too large"
+
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        test_result_finish FAIL "Downloading Docker archives requires curl or wget on the DUT"
+    fi
+    if ! mkdir -p "$(dirname "$DOCKER_DOWNLOAD_DEST")"; then
+        test_result_finish FAIL "Could not create Docker archive destination directory"
+    fi
+    if ! : > "$DOCKER_DOWNLOAD_LOG"; then
+        test_result_finish FAIL "Could not create Docker archive download log"
+    fi
+    rm -f "$DOCKER_DOWNLOAD_PART"
+    if ! (umask 077 && printf '%s\n' "$DOCKER_DOWNLOAD_URL" > "$DOCKER_DOWNLOAD_URL_FILE"); then
+        rm -f "$DOCKER_DOWNLOAD_URL_FILE"
+        test_result_finish FAIL "Could not prepare Docker archive download"
+    fi
+
+    BOUNDED_TIMEOUT_EXPIRED=0
+    if command -v curl >/dev/null 2>&1; then
+        run_with_bounded_timeout "$DOCKER_DOWNLOAD_TIMEOUT" sh -c \
+            'url_file=$1; shift; IFS= read -r download_url < "$url_file" || exit 2; exec "$@" "$download_url"' \
+            sh "$DOCKER_DOWNLOAD_URL_FILE" curl -fLsS --connect-timeout 20 \
+            -o "$DOCKER_DOWNLOAD_PART" > "$DOCKER_DOWNLOAD_LOG" 2>&1
+    else
+        run_with_bounded_timeout "$DOCKER_DOWNLOAD_TIMEOUT" sh -c \
+            'url_file=$1; shift; IFS= read -r download_url < "$url_file" || exit 2; exec "$@" "$download_url"' \
+            sh "$DOCKER_DOWNLOAD_URL_FILE" wget -q -O "$DOCKER_DOWNLOAD_PART" \
+            > "$DOCKER_DOWNLOAD_LOG" 2>&1
+    fi
+    DOCKER_DOWNLOAD_STATUS=$?
+    DOCKER_DOWNLOAD_TIMED_OUT=${BOUNDED_TIMEOUT_EXPIRED:-0}
+    if ! rm -f "$DOCKER_DOWNLOAD_URL_FILE"; then
+        rm -f "$DOCKER_DOWNLOAD_PART"
+        test_result_finish FAIL "Could not remove temporary Docker archive download metadata"
+    fi
+    log_file_with_label "download" "$DOCKER_DOWNLOAD_LOG"
+
+    if [ "$DOCKER_DOWNLOAD_TIMED_OUT" -eq 1 ]; then
+        rm -f "$DOCKER_DOWNLOAD_PART"
+        test_result_finish FAIL "Docker archive download exceeded its ${DOCKER_DOWNLOAD_TIMEOUT}-second deadline"
+    fi
+    if [ "$DOCKER_DOWNLOAD_STATUS" -ne 0 ] || [ ! -s "$DOCKER_DOWNLOAD_PART" ]; then
+        rm -f "$DOCKER_DOWNLOAD_PART"
+        test_result_finish FAIL "Could not download a non-empty Docker image archive"
+    fi
+    if ! mv -f "$DOCKER_DOWNLOAD_PART" "$DOCKER_DOWNLOAD_DEST"; then
+        rm -f "$DOCKER_DOWNLOAD_PART"
+        test_result_finish FAIL "Could not save the downloaded Docker image archive"
+    fi
+
+    log_info "Downloaded Docker image archive to $DOCKER_DOWNLOAD_DEST"
+}
+
 docker_test_command() {
     DOCKER_TEST_DESCRIPTION="$1"
     DOCKER_TEST_TIMEOUT="$2"
@@ -18531,6 +18602,37 @@ docker_test_ensure_image() {
         log_info "Required image is present: $DOCKER_TEST_IMAGE_REF"
         return 0
     fi
+
+    if [ -n "${DOCKER_TEST_IMAGE_URL:-}" ]; then
+        DOCKER_IMAGE_CACHE_DIR="${DOCKER_TEST_IMAGE_CACHE_DIR:-/var/tmp/docker-testkit}"
+        DOCKER_IMAGE_CACHE_KEY=$(printf '%s' "$DOCKER_TEST_IMAGE_REF" | tr '/:@' '___')
+        DOCKER_IMAGE_URL_PATH="${DOCKER_TEST_IMAGE_URL%%\?*}"
+        DOCKER_IMAGE_URL_PATH="${DOCKER_IMAGE_URL_PATH%%\#*}"
+        DOCKER_IMAGE_ARCHIVE_NAME="${DOCKER_IMAGE_URL_PATH##*/}"
+        [ -n "$DOCKER_IMAGE_ARCHIVE_NAME" ] || DOCKER_IMAGE_ARCHIVE_NAME=image.tar
+        DOCKER_IMAGE_ARCHIVE="$DOCKER_IMAGE_CACHE_DIR/${DOCKER_IMAGE_CACHE_KEY}-${DOCKER_IMAGE_ARCHIVE_NAME}-$$"
+
+        docker_test_download_archive "$DOCKER_TEST_IMAGE_URL" "$DOCKER_IMAGE_ARCHIVE" \
+            "${DOCKER_TEST_DOWNLOAD_TIMEOUT:-300}"
+        docker_test_run "${DOCKER_TEST_LOAD_TIMEOUT:-300}" \
+            "$SCRIPT_DIR/${TEST_ID}_image_load.log" load -i "$DOCKER_IMAGE_ARCHIVE"
+        if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ] || [ "$DOCKER_TEST_CMD_STATUS" -ne 0 ]; then
+            rm -f "$DOCKER_IMAGE_ARCHIVE"
+            test_result_finish FAIL "Could not load the downloaded Docker image archive"
+        fi
+        docker_test_run 30 "$SCRIPT_DIR/${TEST_ID}_image_verify.log" \
+            image inspect "$DOCKER_TEST_IMAGE_REF"
+        if [ "$DOCKER_TEST_CMD_TIMED_OUT" -eq 1 ] || [ "$DOCKER_TEST_CMD_STATUS" -ne 0 ]; then
+            rm -f "$DOCKER_IMAGE_ARCHIVE"
+            test_result_finish FAIL "Downloaded archive did not provide image $DOCKER_TEST_IMAGE_REF"
+        fi
+        if ! rm -f "$DOCKER_IMAGE_ARCHIVE"; then
+            test_result_finish FAIL "Could not remove staged Docker image archive"
+        fi
+        log_info "Loaded and verified image from the configured archive URL: $DOCKER_TEST_IMAGE_REF"
+        return 0
+    fi
+
     if [ "$DOCKER_TEST_PULL_ALLOWED" -ne 1 ]; then
         test_result_finish FAIL "Required image is not loaded locally: $DOCKER_TEST_IMAGE_REF; image pulls are disabled"
     fi

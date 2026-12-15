@@ -10,18 +10,36 @@ test_result_init "$TEST_ID" "$SCRIPT_DIR/$TEST_ID.res" || exit 1
 runner_install_bounded_timeout_cleanup
 
 IMAGE_TAR="${DOCKER_IMAGE_TAR:-/var/app/busybox.tar.gz}"
+IMAGE_URL="${DOCKER_IMAGE_URL:-}"
 IMAGE_NAME="${DOCKER_IMAGE_NAME:-busybox:latest}"
 CONTAINER_NAME="qtest-load-tar-$$"
 CONTAINER_CLEANUP_NEEDED=0
+ARCHIVE_DOWNLOADED=0
 
 cleanup_test_owned() {
-    [ "$CONTAINER_CLEANUP_NEEDED" -eq 1 ] || return 0
-    docker_test_cleanup_container "$CONTAINER_NAME"
+    cleanup_status=0
+    if [ "$CONTAINER_CLEANUP_NEEDED" -eq 1 ]; then
+        docker_test_cleanup_container "$CONTAINER_NAME" || cleanup_status=1
+    fi
+    if [ "$ARCHIVE_DOWNLOADED" -eq 1 ] && [ -f "$IMAGE_TAR" ]; then
+        if rm -f "$IMAGE_TAR"; then
+            log_info "Removed downloaded Docker image archive"
+        else
+            log_fail "Could not remove downloaded Docker image archive: $IMAGE_TAR"
+            cleanup_status=1
+        fi
+    fi
+    return "$cleanup_status"
 }
 TEST_RESULT_CLEANUP=cleanup_test_owned
 
 if ! command -v docker >/dev/null 2>&1; then
     test_result_finish FAIL "docker command is not installed on the DUT"
+fi
+if { [ ! -f "$IMAGE_TAR" ] || [ ! -r "$IMAGE_TAR" ]; } && [ -n "$IMAGE_URL" ]; then
+    docker_test_download_archive "$IMAGE_URL" "$IMAGE_TAR" \
+        "${DOCKER_IMAGE_DOWNLOAD_TIMEOUT:-300}"
+    ARCHIVE_DOWNLOADED=1
 fi
 if [ ! -f "$IMAGE_TAR" ] || [ ! -r "$IMAGE_TAR" ]; then
     test_result_finish FAIL "Docker image archive is missing or unreadable: $IMAGE_TAR"
