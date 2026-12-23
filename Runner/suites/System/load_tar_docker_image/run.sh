@@ -12,7 +12,8 @@ runner_install_bounded_timeout_cleanup
 IMAGE_TAR="${DOCKER_IMAGE_TAR:-/var/app/busybox.tar.gz}"
 IMAGE_URL="${DOCKER_IMAGE_URL:-}"
 IMAGE_NAME="${DOCKER_IMAGE_NAME:-busybox:latest}"
-CONTAINER_NAME="qtest-load-tar-$$"
+TEST_TOKEN="$(docker_test_unique_token)"
+CONTAINER_NAME="qtest-load-tar-$TEST_TOKEN"
 CONTAINER_CLEANUP_NEEDED=0
 ARCHIVE_DOWNLOADED=0
 
@@ -31,6 +32,7 @@ cleanup_test_owned() {
     fi
     return "$cleanup_status"
 }
+# shellcheck disable=SC2034 # The sourced result helper invokes this cleanup hook dynamically.
 TEST_RESULT_CLEANUP=cleanup_test_owned
 
 if ! command -v docker >/dev/null 2>&1; then

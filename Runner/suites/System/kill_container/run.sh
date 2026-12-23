@@ -10,13 +10,15 @@ test_result_init "$TEST_ID" "$SCRIPT_DIR/$TEST_ID.res" || exit 1
 runner_install_bounded_timeout_cleanup
 
 IMAGE="${DOCKER_TEST_IMAGE:-alpine:latest}"
-CONTAINER_NAME="qtest-kill-$$"
+TEST_TOKEN="$(docker_test_unique_token)"
+CONTAINER_NAME="qtest-kill-$TEST_TOKEN"
 CONTAINER_CLEANUP_NEEDED=0
 
 cleanup_test_owned() {
     [ "$CONTAINER_CLEANUP_NEEDED" -eq 1 ] || return 0
     docker_test_cleanup_container "$CONTAINER_NAME"
 }
+# shellcheck disable=SC2034 # The sourced result helper invokes this cleanup hook dynamically.
 TEST_RESULT_CLEANUP=cleanup_test_owned
 
 if ! command -v docker >/dev/null 2>&1; then

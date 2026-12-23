@@ -10,10 +10,10 @@ test_result_init "$TEST_ID" "$SCRIPT_DIR/$TEST_ID.res" || exit 1
 runner_install_bounded_timeout_cleanup
 
 SOURCE_IMAGE="${DOCKER_TEST_IMAGE:-busybox:latest}"
-TEST_TOKEN="$$-$(date +%s)"
+TEST_TOKEN="$(docker_test_unique_token)"
 TEST_IMAGE="qtest/save:testkit-$TEST_TOKEN"
 ARCHIVE="$SCRIPT_DIR/save_docker_image-$TEST_TOKEN.tar"
-CONTAINER_NAME="qtest-save-image-$$"
+CONTAINER_NAME="qtest-save-image-$TEST_TOKEN"
 TEST_IMAGE_CREATED=0
 CONTAINER_CLEANUP_NEEDED=0
 
@@ -31,6 +31,7 @@ cleanup_test_owned() {
     fi
     return "$cleanup_status"
 }
+# shellcheck disable=SC2034 # The sourced result helper invokes this cleanup hook dynamically.
 TEST_RESULT_CLEANUP=cleanup_test_owned
 
 if ! command -v docker >/dev/null 2>&1; then

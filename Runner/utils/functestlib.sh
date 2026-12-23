@@ -18492,6 +18492,30 @@ docker_test_run() {
     log_file_with_label "docker" "$DOCKER_TEST_CMD_LOG"
 }
 
+# Return a per-run suffix for Docker resources created by a testcase.
+docker_test_unique_token() {
+    DOCKER_TEST_UNIQUE_UUID=
+    if [ -r /proc/sys/kernel/random/uuid ]; then
+        IFS= read -r DOCKER_TEST_UNIQUE_UUID < /proc/sys/kernel/random/uuid ||
+            DOCKER_TEST_UNIQUE_UUID=
+    fi
+
+    case "$DOCKER_TEST_UNIQUE_UUID" in
+        ????????-????-????-????-????????????)
+            case "$DOCKER_TEST_UNIQUE_UUID" in
+                *[!a-fA-F0-9-]*) DOCKER_TEST_UNIQUE_UUID= ;;
+            esac
+            ;;
+        *) DOCKER_TEST_UNIQUE_UUID= ;;
+    esac
+
+    if [ -n "$DOCKER_TEST_UNIQUE_UUID" ]; then
+        printf '%s-%s' "$$" "$(printf '%s' "$DOCKER_TEST_UNIQUE_UUID" | tr -d '-')"
+    else
+        printf '%s-%s' "$$" "$(date +%s)"
+    fi
+}
+
 # Download an opaque archive without extracting it. Docker image archives must
 # remain intact for `docker load`; extract_tar_from_url is for source assets.
 docker_test_download_archive() {
@@ -18529,11 +18553,13 @@ docker_test_download_archive() {
 
     BOUNDED_TIMEOUT_EXPIRED=0
     if command -v curl >/dev/null 2>&1; then
+        # shellcheck disable=SC2016 # Expansion belongs to the child shell.
         run_with_bounded_timeout "$DOCKER_DOWNLOAD_TIMEOUT" sh -c \
             'url_file=$1; shift; IFS= read -r download_url < "$url_file" || exit 2; exec "$@" "$download_url"' \
             sh "$DOCKER_DOWNLOAD_URL_FILE" curl -fLsS --connect-timeout 20 \
             -o "$DOCKER_DOWNLOAD_PART" > "$DOCKER_DOWNLOAD_LOG" 2>&1
     else
+        # shellcheck disable=SC2016 # Expansion belongs to the child shell.
         run_with_bounded_timeout "$DOCKER_DOWNLOAD_TIMEOUT" sh -c \
             'url_file=$1; shift; IFS= read -r download_url < "$url_file" || exit 2; exec "$@" "$download_url"' \
             sh "$DOCKER_DOWNLOAD_URL_FILE" wget -q -O "$DOCKER_DOWNLOAD_PART" \
