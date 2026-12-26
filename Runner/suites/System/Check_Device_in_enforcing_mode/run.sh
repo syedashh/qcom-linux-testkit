@@ -19,7 +19,7 @@ if [ -z "$INIT_ENV" ]; then
     exit 1
 fi
 
-if [ -z "$__INIT_ENV_LOADED" ]; then
+if [ -z "${__INIT_ENV_LOADED:-}" ]; then
     # shellcheck disable=SC1090
     . "$INIT_ENV"
     __INIT_ENV_LOADED=1
@@ -31,10 +31,9 @@ fi
 . "$TOOLS/functestlib.sh"
 
 TESTNAME="Check_Device_in_enforcing_mode"
-LAVA_CASE_ID="$TESTNAME"
 RES_FILE="$SCRIPT_DIR/$TESTNAME.res"
 
-test_result_init "$LAVA_CASE_ID" "$RES_FILE" || exit 1
+test_result_init "$TESTNAME" "$RES_FILE" || exit 1
 runner_install_bounded_timeout_cleanup
 
 log_info "Checking whether SELinux is available and enforcing"

@@ -14,25 +14,19 @@ params:
 
 run:
   steps:
+    - REPO_PATH=$PWD
+    - cd "$REPO_PATH/Runner/suites/System/check_board_names_in_workspace" || exit 1
     - |
-      REPO_PATH="$PWD"
-      TEST_DIR="$REPO_PATH/Runner/suites/System/check_board_names_in_workspace"
-      RESULT_FILE="$TEST_DIR/check_board_names_in_workspace.res"
-
-      if [ ! -x "$TEST_DIR/run.sh" ]; then
-          echo "Executable test script not found: $TEST_DIR/run.sh"
+      if [ ! -x ./run.sh ]; then
+          echo "Executable test script not found: $PWD/run.sh"
           exit 1
       fi
-
-      cd "$TEST_DIR" || exit 1
-      rm -f "$RESULT_FILE"
-      MACHINE_CONF_DIR="$MACHINE_CONF_DIR" ./run.sh || true
-
-      if ! grep -Eq '^check_board_names_in_workspace (PASS|FAIL|SKIP)([[:space:]]|$)' "$RESULT_FILE"; then
-          echo "Missing or invalid testcase result: $RESULT_FILE"
+    - rm -f check_board_names_in_workspace.res
+    - MACHINE_CONF_DIR="$MACHINE_CONF_DIR" ./run.sh || true
+    - |
+      if ! grep -Eq '^check_board_names_in_workspace (PASS|FAIL|SKIP)([[:space:]]|$)' check_board_names_in_workspace.res; then
+          echo "Missing or invalid testcase result: check_board_names_in_workspace.res"
           exit 1
       fi
-
-      cat "$RESULT_FILE"
-      "$REPO_PATH/Runner/utils/send-to-lava.sh" "$RESULT_FILE" \
-          --strict --expected-testcase-id check_board_names_in_workspace
+    - cat check_board_names_in_workspace.res
+    - '"$REPO_PATH/Runner/utils/send-to-lava.sh" check_board_names_in_workspace.res --strict --expected-testcase-id check_board_names_in_workspace'

@@ -13,25 +13,19 @@ params: {}
 
 run:
   steps:
+    - REPO_PATH=$PWD
+    - cd "$REPO_PATH/Runner/suites/System/Check_Device_in_enforcing_mode" || exit 1
     - |
-      REPO_PATH="$PWD"
-      TEST_DIR="$REPO_PATH/Runner/suites/System/Check_Device_in_enforcing_mode"
-      RESULT_FILE="$TEST_DIR/Check_Device_in_enforcing_mode.res"
-
-      if [ ! -x "$TEST_DIR/run.sh" ]; then
-          echo "Executable test script not found: $TEST_DIR/run.sh"
+      if [ ! -x ./run.sh ]; then
+          echo "Executable test script not found: $PWD/run.sh"
           exit 1
       fi
-
-      cd "$TEST_DIR" || exit 1
-      rm -f "$RESULT_FILE"
-      ./run.sh || true
-
-      if ! grep -Eq '^Check_Device_in_enforcing_mode (PASS|FAIL|SKIP)([[:space:]]|$)' "$RESULT_FILE"; then
-          echo "Missing or invalid testcase result: $RESULT_FILE"
+    - rm -f Check_Device_in_enforcing_mode.res
+    - ./run.sh || true
+    - |
+      if ! grep -Eq '^Check_Device_in_enforcing_mode (PASS|FAIL|SKIP)([[:space:]]|$)' Check_Device_in_enforcing_mode.res; then
+          echo "Missing or invalid testcase result: Check_Device_in_enforcing_mode.res"
           exit 1
       fi
-
-      cat "$RESULT_FILE"
-      "$REPO_PATH/Runner/utils/send-to-lava.sh" "$RESULT_FILE" \
-          --strict --expected-testcase-id Check_Device_in_enforcing_mode
+    - cat Check_Device_in_enforcing_mode.res
+    - '"$REPO_PATH/Runner/utils/send-to-lava.sh" Check_Device_in_enforcing_mode.res --strict --expected-testcase-id Check_Device_in_enforcing_mode'

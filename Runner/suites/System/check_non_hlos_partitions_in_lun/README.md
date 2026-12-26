@@ -25,6 +25,9 @@ partitions.
 - The testkit Runner directory and shared utilities must be present.
 - The suite directory must be writable for results and evidence.
 
+The test only reads the SCSI inventory and partition tables; it does not
+modify storage or device state.
+
 The runner discovers SCSI devices through /sys/bus/scsi/devices and maps each
 SCSI address to its block device through that device's block entry. It reads
 each table using parted -m -s with a 20-second bound.
