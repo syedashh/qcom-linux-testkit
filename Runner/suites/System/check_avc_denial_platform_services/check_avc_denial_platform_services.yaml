@@ -1,0 +1,37 @@
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: BSD-3-Clause
+metadata:
+  name: check_avc_denial_platform_services
+  format: "Lava-Test Test Definition 1.0"
+  description: "Check captured kernel-log evidence for enforcing AVC denials from platform services"
+  os:
+    - linux
+  scope:
+    - functional
+
+params: {}
+
+run:
+  steps:
+    - |
+      REPO_PATH="$PWD"
+      TEST_DIR="$REPO_PATH/Runner/suites/System/check_avc_denial_platform_services"
+      RESULT_FILE="$TEST_DIR/check_avc_denial_platform_services.res"
+
+      if [ ! -x "$TEST_DIR/run.sh" ]; then
+          echo "Executable test script not found: $TEST_DIR/run.sh"
+          exit 1
+      fi
+
+      cd "$TEST_DIR" || exit 1
+      rm -f "$RESULT_FILE"
+      ./run.sh || true
+
+      if ! grep -Eq '^check_avc_denial_platform_services (PASS|FAIL|SKIP)([[:space:]]|$)' "$RESULT_FILE"; then
+          echo "Missing or invalid testcase result: $RESULT_FILE"
+          exit 1
+      fi
+
+      cat "$RESULT_FILE"
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" "$RESULT_FILE" \
+          --strict --expected-testcase-id check_avc_denial_platform_services

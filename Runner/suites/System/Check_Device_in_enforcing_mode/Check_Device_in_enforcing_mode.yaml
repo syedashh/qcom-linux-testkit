@@ -1,0 +1,37 @@
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: BSD-3-Clause
+metadata:
+  name: Check_Device_in_enforcing_mode
+  format: "Lava-Test Test Definition 1.0"
+  description: "Verify that SELinux is available and currently in enforcing mode"
+  os:
+    - linux
+  scope:
+    - functional
+
+params: {}
+
+run:
+  steps:
+    - |
+      REPO_PATH="$PWD"
+      TEST_DIR="$REPO_PATH/Runner/suites/System/Check_Device_in_enforcing_mode"
+      RESULT_FILE="$TEST_DIR/Check_Device_in_enforcing_mode.res"
+
+      if [ ! -x "$TEST_DIR/run.sh" ]; then
+          echo "Executable test script not found: $TEST_DIR/run.sh"
+          exit 1
+      fi
+
+      cd "$TEST_DIR" || exit 1
+      rm -f "$RESULT_FILE"
+      ./run.sh || true
+
+      if ! grep -Eq '^Check_Device_in_enforcing_mode (PASS|FAIL|SKIP)([[:space:]]|$)' "$RESULT_FILE"; then
+          echo "Missing or invalid testcase result: $RESULT_FILE"
+          exit 1
+      fi
+
+      cat "$RESULT_FILE"
+      "$REPO_PATH/Runner/utils/send-to-lava.sh" "$RESULT_FILE" \
+          --strict --expected-testcase-id Check_Device_in_enforcing_mode
