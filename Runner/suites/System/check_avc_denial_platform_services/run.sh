@@ -109,6 +109,7 @@ AVC_LOG="$AVC_RUN_DIR/avc_denials.log"
 
 log_info "Capturing kernel log with scan_dmesg_errors"
 DMESG_ACCESS_STATUS="unavailable"
+KERNEL_LOG_JOURNAL_FALLBACK=1
 scan_dmesg_errors "$AVC_KERNEL_DIR" 'avc|selinux|audit' '' || true
 if [ "$DMESG_ACCESS_STATUS" != "available" ] || [ ! -s "$AVC_SNAPSHOT" ]; then
     test_result_finish FAIL "Kernel-log evidence is unavailable; see $AVC_KERNEL_DIR/dmesg_access.log"

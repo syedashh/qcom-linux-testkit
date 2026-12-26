@@ -20,7 +20,8 @@ platform service.
 
 - Run on the DUT with the testkit Runner directory and shared utilities.
 - SELinux mode must be detectable as enforcing.
-- The shared scan_dmesg_errors helper must capture a non-empty kernel log.
+- The shared scan_dmesg_errors helper must capture a non-empty kernel log
+  through dmesg or, when dmesg is unavailable or empty, journalctl.
 - The suite directory must be writable for the result and evidence files.
 
 When SELinux status is unavailable or not enforcing, the result is SKIP.
